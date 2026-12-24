@@ -14,7 +14,7 @@
     .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
     .field { display: flex; flex-direction: column; gap: 6px; }
     .field label { font-size: 0.85rem; font-weight: 600; color: #374151; }
-    input[type="date"], input[type="number"], input[type="password"] { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
+    input[type="date"], input[type="number"], input[type="password"], input[type="text"] { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
     button { padding: 9px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.92rem; }
     .btn-primary { background: #2563eb; color: #fff; }
     .btn-primary:hover { background: #1d4ed8; }
@@ -56,12 +56,13 @@
       <div id="actionStatus" class="status-msg"></div>
 
       <details>
-        <summary>⚙️ Paramètres de connexion GitHub (requis pour modifier depuis la page)</summary>
+        <summary>⚙️ Paramètres de connexion GitHub</summary>
         <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-          <input type="password" id="ghTokenInput" placeholder="Collez votre token GitHub (github_pat_...)" style="min-width: 300px;" />
-          <button class="btn-secondary" id="saveTokenBtn">Mémoriser dans ce navigateur</button>
+          <input type="password" id="ghTokenInput" placeholder="Token GitHub (github_pat_...)" style="min-width: 260px;" />
+          <input type="text" id="wfFileInput" placeholder="Nom du workflow (ex: track.yml)" style="width: 180px;" />
+          <button class="btn-secondary" id="saveTokenBtn">Mémoriser</button>
         </div>
-        <p style="margin: 6px 0 0; font-size: 0.8rem;">Le token reste stocké uniquement dans votre navigateur (localStorage) et n'est jamais envoyé ailleurs que vers l'API GitHub.</p>
+        <p style="margin: 6px 0 0; font-size: 0.8rem;">Indiquez le nom exact du fichier présent dans <code>.github/workflows/</code> (par défaut <code>track.yml</code>).</p>
       </details>
     </div>
 
@@ -73,7 +74,9 @@
         <thead>
           <tr><th>Date du relevé</th><th>Trajet</th><th>Date du vol</th><th>Compagnie</th><th>Escales</th><th>Prix</th></tr>
         </thead>
-        <tbody id="historyBody"></tbody>
+        <tbody id="historyBody">
+          <tr><td colspan="6" style="text-align:center;color:#6b7280;">Chargement...</td></tr>
+        </tbody>
       </table>
     </div>
   </div>
@@ -81,10 +84,10 @@
   <script>
     const REPO_OWNER = 'red-collab-87';
     const REPO_NAME = 'Flights_tracking';
-    const WORKFLOW_FILE = 'track.yml';
 
     let rawHistory = [];
     let chartInstance = null;
+    let pollTimer = null;
 
     function formatISO(d) {
       const y = d.getFullYear();
@@ -116,13 +119,13 @@
     document.getElementById('windowInfo').textContent =
       `Fenêtre active des 3 prochains mois : du ${todayISO} au ${maxDateISO}.`;
 
-    const savedToken = localStorage.getItem('gh_flights_token') || '';
-    document.getElementById('ghTokenInput').value = savedToken;
+    document.getElementById('ghTokenInput').value = localStorage.getItem('gh_flights_token') || '';
+    document.getElementById('wfFileInput').value = localStorage.getItem('gh_flights_wf') || 'track.yml';
 
     document.getElementById('saveTokenBtn').addEventListener('click', () => {
-      const val = document.getElementById('ghTokenInput').value.trim();
-      localStorage.setItem('gh_flights_token', val);
-      setStatus('Token mémorisé dans votre navigateur.', false);
+      localStorage.setItem('gh_flights_token', document.getElementById('ghTokenInput').value.trim());
+      localStorage.setItem('gh_flights_wf', document.getElementById('wfFileInput').value.trim() || 'track.yml');
+      setStatus('Paramètres mémorisés dans votre navigateur.', false);
     });
 
     function setStatus(msg, isError) {
@@ -137,14 +140,14 @@
       kpiContainer.innerHTML = '';
       tbody.innerHTML = '';
 
-      // Garder uniquement les vols dans les 3 prochains mois (et à partir de la date choisie si filtré)
       const minBound = filterFromDate && filterFromDate >= todayISO ? filterFromDate : todayISO;
       const filtered = rawHistory.filter(
-        d => d.outbound_date >= minBound && d.outbound_date <= maxDateISO
+        d => d && d.outbound_date >= minBound && d.outbound_date <= maxDateISO
       );
 
       if (!filtered.length) {
-        kpiContainer.innerHTML = '<div class="card"><div class="card-title">Information</div><div style="margin-top:8px;">Aucun relevé enregistré pour cette période dans les 3 prochains mois. Cliquez sur « Enregistrer & lancer le suivi » pour lancer une recherche.</div></div>';
+        kpiContainer.innerHTML = '<div class="card"><div class="card-title">Information</div><div style="margin-top:8px;">Aucun relevé trouvé pour cette date dans les 3 prochains mois.</div></div>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#6b7280;">Aucune donnée enregistrée pour cette période. Vérifiez l’onglet Actions sur GitHub ou cliquez sur « Enregistrer & lancer le suivi ».</td></tr>';
         if (chartInstance) chartInstance.destroy();
         return;
       }
@@ -198,6 +201,19 @@
       });
     }
 
+    async function loadHistoryData(filterDate = null) {
+      const res = await fetch('prices_history.json?t=' + Date.now());
+      if (!res.ok) throw new Error('Impossible de lire prices_history.json');
+      const parsed = await res.json();
+      rawHistory = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.history) ? parsed.history : []);
+      if (rawHistory.length) {
+        document.getElementById('lastUpdate').textContent = 'Dernière mise à jour : ' + rawHistory[rawHistory.length - 1].timestamp;
+      } else {
+        document.getElementById('lastUpdate').textContent = 'Aucune donnée disponible pour le moment.';
+      }
+      renderDashboard(filterDate);
+    }
+
     document.getElementById('filterBtn').addEventListener('click', () => {
       renderDashboard(firstDateInput.value);
       setStatus(`Affichage filtré à partir du ${firstDateInput.value || todayISO}.`, false);
@@ -207,13 +223,14 @@
       const selectedDate = firstDateInput.value;
       const stayDays = parseInt(stayDaysInput.value, 10) || 7;
       const token = (localStorage.getItem('gh_flights_token') || '').trim();
+      const wfFile = (localStorage.getItem('gh_flights_wf') || 'track.yml').trim();
 
       if (!selectedDate || selectedDate < todayISO || selectedDate > maxDateISO) {
         setStatus(`Veuillez choisir une date comprise entre ${todayISO} et ${maxDateISO} (3 prochains mois).`, true);
         return;
       }
       if (!token) {
-        setStatus('Ouvrez « Paramètres de connexion GitHub » ci-dessous et enregistrez votre token pour sauvegarder sur GitHub.', true);
+        setStatus('Ouvrez « Paramètres de connexion GitHub » et enregistrez votre token.', true);
         return;
       }
 
@@ -249,15 +266,39 @@
           throw new Error(errData.message || 'Erreur lors de la mise à jour de config.json');
         }
 
-        setStatus('Date enregistrée ! Lancement de GitHub Actions...', false);
-        await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
+        setStatus('Date enregistrée ! Déclenchement de GitHub Actions...', false);
+        const dispatchRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${wfFile}/dispatches`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ ref: 'main' })
         });
 
+        if (!dispatchRes.ok) {
+          const errData = await dispatchRes.json().catch(() => ({}));
+          throw new Error(
+            `config.json enregistré, mais impossible de lancer le workflow "${wfFile}" (${dispatchRes.status} ${errData.message || ''}). Vérifiez le nom du fichier dans Paramètres.`
+          );
+        }
+
         renderDashboard(selectedDate);
-        setStatus(`Date (${selectedDate}) enregistrée et vérification lancée ! Actualisez la page dans ~45 secondes pour voir le nouveau prix.`, false);
+        setStatus(`Workflow lancé pour le ${selectedDate} ! Actualisation automatique en cours (patientez ~1 à 2 min)...`, false);
+
+        if (pollTimer) clearInterval(pollTimer);
+        let attempts = 0;
+        pollTimer = setInterval(async () => {
+          attempts++;
+          try {
+            await loadHistoryData(selectedDate);
+            const hasNew = rawHistory.some(d => d.outbound_date === selectedDate);
+            if (hasNew) {
+              clearInterval(pollTimer);
+              setStatus(`Prix récupéré pour le ${selectedDate} !`, false);
+            } else if (attempts >= 8) {
+              clearInterval(pollTimer);
+              setStatus(`Le relevé prend plus de temps que prévu. Vérifiez l'onglet Actions sur GitHub.`, true);
+            }
+          } catch (_) {}
+        }, 15000);
       } catch (err) {
         setStatus('Erreur : ' + err.message, true);
       }
@@ -273,17 +314,7 @@
         } else {
           firstDateInput.value = todayISO;
         }
-
-        const res = await fetch('prices_history.json?t=' + Date.now());
-        const parsed = await res.json();
-rawHistory = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.history) ? parsed.history : []);
-        if (!rawHistory.length) {
-          document.getElementById('lastUpdate').textContent = 'Aucune donnée disponible pour le moment.';
-          return;
-        }
-
-        document.getElementById('lastUpdate').textContent = 'Dernière mise à jour : ' + rawHistory[rawHistory.length - 1].timestamp;
-        renderDashboard();
+        await loadHistoryData();
       } catch (e) {
         document.getElementById('lastUpdate').textContent = 'Erreur de chargement : ' + e.message;
       }
