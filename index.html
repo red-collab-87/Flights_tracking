@@ -1,97 +1,294 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <title>Suivi Vols Directs : Paris ↔ Rabat</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suivi des Prix de Vols — Paris ↔ Rabat</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 2rem; }
-    h1 { margin-bottom: 0.25rem; }
-    .subtitle { color: #475569; margin-bottom: 2rem; }
-    .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 2rem; }
-    .section-title { font-size: 1.35rem; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid #cbd5e1; }
-    .card { background: #fff; border-radius: 12px; padding: 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
-    .badge { background: #e0f2fe; color: #0369a1; padding: 0.2rem 0.6rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600; }
-    .stats { display: flex; gap: 0.75rem; margin: 0.75rem 0; }
-    .stat { background: #f8fafc; padding: 0.6rem 0.8rem; border-radius: 8px; flex: 1; }
-    .stat span { display: block; font-size: 0.75rem; color: #64748b; }
-    .stat strong { font-size: 1.15rem; }
-    .down { color: #16a34a; }
-    .up { color: #dc2626; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f9; color: #1f2937; margin: 0; padding: 24px; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    h1 { font-size: 1.6rem; margin-bottom: 6px; }
+    .subtitle { color: #6b7280; margin-bottom: 20px; }
+    .panel, .card, .chart-box, .table-box { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: #374151; }
+    input[type="date"], input[type="number"], input[type="password"] { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
+    button { padding: 9px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.92rem; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-secondary { background: #e5e7eb; color: #1f2937; }
+    .btn-secondary:hover { background: #d1d5db; }
+    .status-msg { margin-top: 12px; font-size: 0.9rem; color: #059669; }
+    .status-err { color: #dc2626; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card { margin-bottom: 0; }
+    .card-title { font-size: 0.85rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
+    .card-value { font-size: 1.75rem; font-weight: 700; margin-top: 6px; color: #111827; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; color: #374151; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 0.82rem; }
+    details { margin-top: 14px; font-size: 0.88rem; color: #4b5563; }
+    summary { cursor: pointer; font-weight: 600; }
   </style>
 </head>
 <body>
-  <h1>Suivi des vols directs Paris ↔ Rabat</h1>
-  <p class="subtitle">Paris → Rabat (Mar/Mer ≥ 19h30) • Rabat → Paris (Dim ≥ 11h00, Lun ≥ 16h00)</p>
+  <div class="container">
+    <h1>✈️ Suivi des Prix de Vols — Paris ↔ Rabat</h1>
+    <p class="subtitle" id="lastUpdate">Chargement des données...</p>
 
-  <div class="columns">
-    <div>
-      <h2 class="section-title">✈️ Paris → Rabat (Direct)</h2>
-      <div id="col-par-rba"></div>
+    <div class="panel">
+      <div class="controls">
+        <div class="field">
+          <label for="firstDateInput">Première date (Aller — max 3 mois)</label>
+          <input type="date" id="firstDateInput" />
+        </div>
+        <div class="field">
+          <label for="stayDaysInput">Durée du séjour (jours)</label>
+          <input type="number" id="stayDaysInput" min="1" max="60" value="7" style="width: 90px;" />
+        </div>
+        <button class="btn-secondary" id="filterBtn">Filtrer l'affichage</button>
+        <button class="btn-primary" id="saveGithubBtn">Enregistrer &amp; lancer le suivi</button>
+      </div>
+      <p style="font-size: 0.83rem; color: #6b7280; margin: 10px 0 0;" id="windowInfo"></p>
+      <div id="actionStatus" class="status-msg"></div>
+
+      <details>
+        <summary>⚙️ Paramètres de connexion GitHub (requis pour modifier depuis la page)</summary>
+        <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+          <input type="password" id="ghTokenInput" placeholder="Collez votre token GitHub (github_pat_...)" style="min-width: 300px;" />
+          <button class="btn-secondary" id="saveTokenBtn">Mémoriser dans ce navigateur</button>
+        </div>
+        <p style="margin: 6px 0 0; font-size: 0.8rem;">Le token reste stocké uniquement dans votre navigateur (localStorage) et n'est jamais envoyé ailleurs que vers l'API GitHub.</p>
+      </details>
     </div>
-    <div>
-      <h2 class="section-title">✈️ Rabat → Paris (Direct)</h2>
-      <div id="col-rba-par"></div>
+
+    <div class="cards" id="kpiCards"></div>
+    <div class="chart-box"><canvas id="priceChart" height="110"></canvas></div>
+    <div class="table-box">
+      <h3>Historique des relevés (3 prochains mois)</h3>
+      <table>
+        <thead>
+          <tr><th>Date du relevé</th><th>Trajet</th><th>Date du vol</th><th>Compagnie</th><th>Escales</th><th>Prix</th></tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+      </table>
     </div>
   </div>
 
   <script>
-    async function loadDashboard() {
-      const res = await fetch('prices_history.json');
-      const data = await res.json();
+    const REPO_OWNER = 'red-collab-87';
+    const REPO_NAME = 'Flights_tracking';
+    const WORKFLOW_FILE = 'track.yml';
 
-      const flights = Object.values(data).sort((a, b) =>
-        `${a.date} ${a.dep_time}`.localeCompare(`${b.date} ${b.dep_time}`)
+    let rawHistory = [];
+    let chartInstance = null;
+
+    function formatISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function addMonths(dateObj, months) {
+      const d = new Date(dateObj.getTime());
+      const targetMonth = d.getMonth() + months;
+      d.setMonth(targetMonth);
+      if (d.getMonth() !== ((targetMonth % 12) + 12) % 12) {
+        d.setDate(0);
+      }
+      return d;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const maxDate = addMonths(today, 3);
+    const todayISO = formatISO(today);
+    const maxDateISO = formatISO(maxDate);
+
+    const firstDateInput = document.getElementById('firstDateInput');
+    const stayDaysInput = document.getElementById('stayDaysInput');
+    firstDateInput.min = todayISO;
+    firstDateInput.max = maxDateISO;
+    document.getElementById('windowInfo').textContent =
+      `Fenêtre active des 3 prochains mois : du ${todayISO} au ${maxDateISO}.`;
+
+    const savedToken = localStorage.getItem('gh_flights_token') || '';
+    document.getElementById('ghTokenInput').value = savedToken;
+
+    document.getElementById('saveTokenBtn').addEventListener('click', () => {
+      const val = document.getElementById('ghTokenInput').value.trim();
+      localStorage.setItem('gh_flights_token', val);
+      setStatus('Token mémorisé dans votre navigateur.', false);
+    });
+
+    function setStatus(msg, isError) {
+      const el = document.getElementById('actionStatus');
+      el.textContent = msg;
+      el.className = isError ? 'status-msg status-err' : 'status-msg';
+    }
+
+    function renderDashboard(filterFromDate = null) {
+      const kpiContainer = document.getElementById('kpiCards');
+      const tbody = document.getElementById('historyBody');
+      kpiContainer.innerHTML = '';
+      tbody.innerHTML = '';
+
+      // Garder uniquement les vols dans les 3 prochains mois (et à partir de la date choisie si filtré)
+      const minBound = filterFromDate && filterFromDate >= todayISO ? filterFromDate : todayISO;
+      const filtered = rawHistory.filter(
+        d => d.outbound_date >= minBound && d.outbound_date <= maxDateISO
       );
 
-      flights.forEach((flight, idx) => {
-        const containerId = flight.direction.startsWith('Paris') ? 'col-par-rba' : 'col-rba-par';
-        const container = document.getElementById(containerId);
+      if (!filtered.length) {
+        kpiContainer.innerHTML = '<div class="card"><div class="card-title">Information</div><div style="margin-top:8px;">Aucun relevé enregistré pour cette période dans les 3 prochains mois. Cliquez sur « Enregistrer & lancer le suivi » pour lancer une recherche.</div></div>';
+        if (chartInstance) chartInstance.destroy();
+        return;
+      }
 
-        const prices = flight.records.map(r => r.price);
-        const labels = flight.records.map(r => r.timestamp);
-        const current = prices[prices.length - 1];
-        const min = Math.min(...prices);
-        const prev = prices.length > 1 ? prices[prices.length - 2] : current;
-        const diff = current - prev;
+      const groups = {};
+      filtered.forEach(d => {
+        const key = `${d.label} (${d.outbound_date})`;
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(d);
+      });
 
+      Object.entries(groups).forEach(([key, items]) => {
+        const prices = items.map(i => i.price);
+        const minPrice = Math.min(...prices);
+        const latestPrice = items[items.length - 1].price;
         const card = document.createElement('div');
         card.className = 'card';
-        card.innerHTML = `
-          <div class="card-header">
-            <strong>${flight.day_name} ${flight.date} • ${flight.dep_time} → ${flight.arr_time}</strong>
-            <span class="badge">${flight.route} • ${flight.airline} (${flight.flight_number})</span>
-          </div>
-          <div class="stats">
-            <div class="stat"><span>Prix actuel</span><strong>${current} €</strong></div>
-            <div class="stat"><span>Plus bas</span><strong class="down">${min} €</strong></div>
-            <div class="stat"><span>Variation</span>
-              <strong class="${diff <= 0 ? 'down' : 'up'}">${diff > 0 ? '+' : ''}${diff} €</strong>
-            </div>
-          </div>
-          <canvas id="chart-${idx}" height="100"></canvas>
-        `;
-        container.appendChild(card);
+        card.innerHTML = `<div class="card-title">${key}</div><div class="card-value">${latestPrice} €</div><div style="font-size:0.85rem;color:#059669;margin-top:4px;">Minimum relevé : ${minPrice} €</div>`;
+        kpiContainer.appendChild(card);
+      });
 
-        new Chart(document.getElementById(`chart-${idx}`), {
-          type: 'line',
-          data: {
-            labels,
-            datasets: [{
-              label: 'Prix (€)',
-              data: prices,
-              borderColor: '#2563eb',
-              backgroundColor: 'rgba(37, 99, 235, 0.1)',
-              fill: true,
-              tension: 0.25
-            }]
-          },
-          options: { plugins: { legend: { display: false } } }
-        });
+      const allTimestamps = [...new Set(filtered.map(d => d.timestamp))];
+      const colors = ['#2563eb', '#10b981', '#f59e0b', '#ef4444'];
+      const datasets = Object.entries(groups).map(([key, items], idx) => {
+        const mapByTime = Object.fromEntries(items.map(i => [i.timestamp, i.price]));
+        return {
+          label: key,
+          data: allTimestamps.map(t => mapByTime[t] ?? null),
+          borderColor: colors[idx % colors.length],
+          backgroundColor: colors[idx % colors.length],
+          tension: 0.25,
+          spanGaps: true
+        };
+      });
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(document.getElementById('priceChart'), {
+        type: 'line',
+        data: { labels: allTimestamps, datasets },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: 'top' } },
+          scales: { y: { title: { display: true, text: 'Prix (€)' } } }
+        }
+      });
+
+      [...filtered].reverse().slice(0, 50).forEach(row => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${row.timestamp}</td><td>${row.label}</td><td>${row.outbound_date}</td><td>${row.airline}</td><td>${row.stops === 0 ? 'Direct' : row.stops + ' escale(s)'}</td><td><span class="badge">${row.price} €</span></td>`;
+        tbody.appendChild(tr);
       });
     }
-    loadDashboard();
+
+    document.getElementById('filterBtn').addEventListener('click', () => {
+      renderDashboard(firstDateInput.value);
+      setStatus(`Affichage filtré à partir du ${firstDateInput.value || todayISO}.`, false);
+    });
+
+    document.getElementById('saveGithubBtn').addEventListener('click', async () => {
+      const selectedDate = firstDateInput.value;
+      const stayDays = parseInt(stayDaysInput.value, 10) || 7;
+      const token = (localStorage.getItem('gh_flights_token') || '').trim();
+
+      if (!selectedDate || selectedDate < todayISO || selectedDate > maxDateISO) {
+        setStatus(`Veuillez choisir une date comprise entre ${todayISO} et ${maxDateISO} (3 prochains mois).`, true);
+        return;
+      }
+      if (!token) {
+        setStatus('Ouvrez « Paramètres de connexion GitHub » ci-dessous et enregistrez votre token pour sauvegarder sur GitHub.', true);
+        return;
+      }
+
+      try {
+        setStatus('Mise à jour de config.json sur GitHub...', false);
+        const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/config.json`;
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        };
+
+        let sha = null;
+        const getRes = await fetch(apiUrl, { headers });
+        if (getRes.ok) {
+          const existing = await getRes.json();
+          sha = existing.sha;
+        }
+
+        const newContent = btoa(JSON.stringify({ first_date: selectedDate, stay_days: stayDays }, null, 2) + '\n');
+        const putRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            message: `Mise à jour de la première date : ${selectedDate}`,
+            content: newContent,
+            ...(sha ? { sha } : {})
+          })
+        });
+
+        if (!putRes.ok) {
+          const errData = await putRes.json();
+          throw new Error(errData.message || 'Erreur lors de la mise à jour de config.json');
+        }
+
+        setStatus('Date enregistrée ! Lancement de GitHub Actions...', false);
+        await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ref: 'main' })
+        });
+
+        renderDashboard(selectedDate);
+        setStatus(`Date (${selectedDate}) enregistrée et vérification lancée ! Actualisez la page dans ~45 secondes pour voir le nouveau prix.`, false);
+      } catch (err) {
+        setStatus('Erreur : ' + err.message, true);
+      }
+    });
+
+    async function init() {
+      try {
+        const cfgRes = await fetch('config.json?t=' + Date.now());
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json();
+          if (cfg.first_date) firstDateInput.value = cfg.first_date;
+          if (cfg.stay_days) stayDaysInput.value = cfg.stay_days;
+        } else {
+          firstDateInput.value = todayISO;
+        }
+
+        const res = await fetch('prices_history.json?t=' + Date.now());
+        rawHistory = await res.json();
+        if (!rawHistory.length) {
+          document.getElementById('lastUpdate').textContent = 'Aucune donnée disponible pour le moment.';
+          return;
+        }
+
+        document.getElementById('lastUpdate').textContent = 'Dernière mise à jour : ' + rawHistory[rawHistory.length - 1].timestamp;
+        renderDashboard();
+      } catch (e) {
+        document.getElementById('lastUpdate').textContent = 'Erreur de chargement : ' + e.message;
+      }
+    }
+
+    init();
   </script>
 </body>
 </html>
