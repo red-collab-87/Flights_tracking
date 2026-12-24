@@ -275,7 +275,8 @@
         }
 
         const res = await fetch('prices_history.json?t=' + Date.now());
-        rawHistory = await res.json();
+        const parsed = await res.json();
+rawHistory = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.history) ? parsed.history : []);
         if (!rawHistory.length) {
           document.getElementById('lastUpdate').textContent = 'Aucune donnée disponible pour le moment.';
           return;
